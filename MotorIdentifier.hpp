@@ -55,12 +55,7 @@ public:
     float dt =
         last_poll_us_ ? static_cast<float>(NOW - last_poll_us_) * 1e-6f : .002f;
     last_poll_us_ = NOW;
-    imu_.Update(NOW);
-    interval_measurements_ = true;
-    gyro_area_ = imu_.gyro_area_;
-    gyro_stamp_us_ = imu_.GyroTimestamp();
-    omega_imu_ = imu_.omega_;
-    pitch_imu_ = imu_.pitch_;
+    UpdateImu(NOW);
     const uint32_t COMMAND = command_;
     if (!session_active_ && COMMAND == 0)
       return false;
@@ -95,13 +90,21 @@ public:
         static_cast<uint32_t>(LibXR::Timebase::GetMicroseconds());
     const bool FRESH =
         STAMP && static_cast<uint32_t>(CHECK_NOW - STAMP) <= 50000;
+    // Only a communication timeout may be recovered automatically at startup.
+    // Voltage, current and temperature faults must remain stopped.
+    if (FRESH && FB.state > 1 && FB.state != 0xD)
+      return Finish(MOTOR_FAULT);
     if (!FRESH || FB.state != 1) {
       if (Active() || NOW - start_us_ > 5000000)
-        return Finish(MOTOR_OFFLINE);
-      if (FRESH && (last_enable_us_ == 0 || NOW - last_enable_us_ >= 200000)) {
+        return Finish(FRESH ? MOTOR_FAULT : MOTOR_OFFLINE);
+      // A DM may not send any feedback until commanded. Bootstrap without
+      // requiring a previous reply; start excitation only after a fresh state=1.
+      if (last_enable_us_ == 0 || NOW - last_enable_us_ >= 200000) {
+        if (FRESH && FB.state == 0xD) motor_->ClearError();
         motor_->Enable();
         last_enable_us_ = NOW;
       }
+      motor_->Control(Motor::MotorCmd{.mode = Motor::MODE_TORQUE, .torque = 0});
       return true;
     }
     const Input IN{dt,
@@ -130,6 +133,17 @@ public:
     // Read the exact torque represented by the driver's submitted frame.
     CommandQueued(observer_->Torque());
     return true;
+  }
+
+protected:
+  // Keep observing IMU while an attached controller owns the motor.
+  void UpdateImu(uint64_t now) {
+    imu_.Update(now);
+    interval_measurements_ = true;
+    gyro_area_ = imu_.gyro_area_;
+    gyro_stamp_us_ = imu_.GyroTimestamp();
+    omega_imu_ = imu_.omega_;
+    pitch_imu_ = imu_.pitch_;
   }
 
 private:

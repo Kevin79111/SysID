@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory(prefix='sysid-test-') as folder:
         ('core', 'motor_sysid_test.cpp', []),
         ('adapter', 'motor_identifier_test.cpp', ['-I', str(root/'tests/stubs')]),
         ('entry', 'sysid_entry_test.cpp', ['-I', str(root/'tests/stubs')]),
+        ('shared', 'shared_controller_test.cpp', ['-I', str(root/'tests/stubs')]),
         ('restored', 'restored_equivalence_test.cpp', []),
         ('sampling', 'imu_sampling_test.cpp', ['-I', str(root/'tests/stubs')]),
     ):

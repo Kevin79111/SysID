@@ -55,7 +55,7 @@ modules:
       pitch_zero: 0.0
       min_position: -2.18
       max_position: -1.19
-      max_travel: 0.06
+      max_travel: 0.0
       amplitude: 0.07
       kp: 2.0
       kd: 0.12
@@ -81,5 +81,6 @@ modules:
         dwell_s: 0.15
         timeout_s: 30.0
         speed_filter_hz: 20.0
+  - control: '{}'
 settings:
   monitor_sleep_ms: 1000

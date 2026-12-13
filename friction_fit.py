@@ -22,7 +22,10 @@ def fit_friction(rows, metadata):
     # Adjacent central differences reject acceleration/braking. This is a
     # selection diagnostic; no differentiated gyro enters the regression.
     alpha, ref_alpha = np.gradient(w, t), np.gradient(ref, t)
-    gate = min(.018, .45 * metadata['sweep_stroke_rad'])
+    # Use the central 45% of the traversed range at every configured stroke.
+    # Reference/actual acceleration gates still exclude acceleration/braking;
+    # increasing stroke must also increase usable constant-speed distance.
+    gate = .45 * metadata['sweep_stroke_rad']
     selected = ((stage >= 10) & (stage <= 13) & (np.abs(q) <= gate)
                 & (np.abs(w) >= .06) & (w * ref > 0)
                 & (np.abs(np.abs(ref) - speeds[level]) <= .03 * speeds[level])
@@ -85,16 +88,19 @@ def fit_friction(rows, metadata):
     cycles = cycle[selected]
     lo, hi = np.array([0., 0., -20., -1.]), np.array([5., .5, 20., 1.])
 
-    def solve(design, response, groups):
+    def solve(design, response, groups, allow_negative_b=False):
         scale = np.linalg.norm(design, axis=0)
         if np.any(scale < 1e-10) or np.linalg.matrix_rank(design / scale) < 4:
             raise ValueError('Insufficient independent speed/position variation.')
+        lower = lo.copy()
+        if allow_negative_b:
+            lower[0] = -hi[0]  # Diagnostic only; never a physical B result.
         balance = 1 / np.bincount(groups, minlength=8)[groups]
         robust = np.ones(len(response))
         for _ in range(6):
             weight = np.sqrt(balance * robust)
             fit = lsq_linear(design / scale * weight[:, None], response * weight,
-                             bounds=(lo * scale, hi * scale), tol=1e-11)
+                             bounds=(lower * scale, hi * scale), tol=1e-11)
             p = fit.x / scale
             residual = response - design @ p
             sigma = max(.0005, 1.4826 * np.median(np.abs(residual - np.median(residual))))
@@ -111,6 +117,9 @@ def fit_friction(rows, metadata):
                       scaled_condition=condition,
                       parameter_at_bound=bool(np.any(np.isclose(p, lo, atol=1e-5)) or
                                               np.any(np.isclose(p, hi, atol=1e-5))))
+        # A nonnegative fit can hide a flat/negative slope by pinning B to zero.
+        # Retain a signed diagnostic and whole-cycle uncertainty to expose it.
+        result['unconstrained_b_nm_s_rad'] = float(solve(x, y, group, True)[0])
         # Same-position opposite-direction half differences cancel offset and
         # check the speed-dependent resistance independently of the joint fit.
         pairs = []
@@ -140,7 +149,7 @@ def fit_friction(rows, metadata):
             validations.append(float(np.mean((x[~keep] @ pred - y[~keep]) ** 2)))
         result['leave_cycle_out_rmse_nm'] = float(np.sqrt(np.mean(validations))) if validations else None
         rng = np.random.default_rng(173)
-        boot = []
+        boot, signed_b_boot = [], []
         for _ in range(96):
             indices = []
             for n in range(4):
@@ -149,8 +158,16 @@ def fit_friction(rows, metadata):
                     indices.extend(np.flatnonzero(cycles == c))
             ix = np.asarray(indices, dtype=int)
             boot.append(solve(x[ix], y[ix], group[ix])[:2])
+            signed_b_boot.append(solve(x[ix], y[ix], group[ix], True)[0])
         result['cycle_bootstrap_95pct'] = dict(zip(('b_nm_s_rad', 'coulomb_nm'),
                                                    np.percentile(boot, [2.5, 97.5], axis=0).T.tolist()))
+        signed_b_ci = np.percentile(signed_b_boot, [2.5, 97.5]).tolist()
+        result['unconstrained_b_cycle_bootstrap_95pct'] = signed_b_ci
+        result['b_positive_supported'] = bool(
+            signed_b_ci[0] > 0 and p[0] > 1e-5 and
+            not result['parameter_at_bound'] and condition <= 50)
+        if not result['b_positive_supported']:
+            report['warnings'].append(name + ': positive viscous slope is not resolved; a zero-bound fit is not proof that physical B is zero.')
         if condition > 50 or result['parameter_at_bound']:
             report['warnings'].append(name + ': ill-conditioned or at parameter bound; b/fc remain unconfirmed.')
         report['fits'][name] = result

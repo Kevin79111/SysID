@@ -21,7 +21,8 @@ public:
     float timeout_s = 30.0f;
     float speed_filter_hz = 20.0f;
   };
-  bool Reset(const Param &p, float torque_limit, float travel_limit) {
+  // Optional third argument is accepted for source compatibility, not a limit.
+  bool Reset(const Param &p, float torque_limit, float = 0.0f) {
     const float VALUES[] = {p.stroke,    p.speed1,     p.speed2,
                             p.speed3,    p.speed4,     p.acceleration,
                             p.speed_kp,  p.speed_ki,   p.dwell_s,
@@ -29,10 +30,9 @@ public:
     for (const float VALUE : VALUES)
       if (!std::isfinite(VALUE) || VALUE <= 0)
         return false;
-    if (p.stroke < .02f || p.stroke + .01f > travel_limit ||
+    if (p.stroke < .02f ||
         p.speed1 >= p.speed2 || p.speed2 >= p.speed3 || p.speed3 >= p.speed4 ||
-        p.speed4 > 1.0f || p.acceleration > 20 || p.repeats < 2 ||
-        p.repeats > 5 || p.timeout_s > 30 || p.timeout_s < 10 ||
+        p.acceleration > 20 || p.repeats < 2 || p.repeats > 5 ||
         p.speed_filter_hz > 50)
       return false;
     param_ = p;
@@ -119,12 +119,12 @@ public:
       return 6;
     if (phase_ == Phase::RETURN)
       return 7;
-    return 10 + std::min(leg_ / (2 * param_.repeats), 3U);
+    return 10 + std::min<uint32_t>(leg_ / (2 * param_.repeats), 3U);
   }
   float Speed() const {
     const float VALUES[] = {param_.speed1, param_.speed2, param_.speed3,
                             param_.speed4};
-    return VALUES[std::min(leg_ / (2 * param_.repeats), 3U)];
+    return VALUES[std::min<uint32_t>(leg_ / (2 * param_.repeats), 3U)];
   }
   float FilteredSpeed() const { return filtered_; }
   float Reference() const { return reference_; }

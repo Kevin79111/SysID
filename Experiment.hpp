@@ -37,7 +37,8 @@ public:
     MANUAL_STOP = 16,
     BAD_DT = 17,
     TX_NOT_OBSERVED = 18,
-    SWEEP_TIMEOUT = 19
+    SWEEP_TIMEOUT = 19,
+    MOTOR_FAULT = 20
   };
   enum Flag : uint32_t { SATURATED = 1, MOTOR_REUSED = 2, GYRO_REUSED = 4 };
   static constexpr uint32_t CAPACITY = 1536;
@@ -91,7 +92,8 @@ public:
   volatile float kp_ = 2.0f;
   volatile float kd_ = 0.12f;
   volatile float torque_limit_ = 0.20f;
-  volatile float max_travel_ = 0.06f;
+  // Nonpositive disables the optional relative-position limit; no fixed maximum.
+  volatile float max_travel_ = 0.0f;
   // Absolute limits belong to the application YAML.
   volatile float min_position_ = -1000000.0f;
   volatile float max_position_ = 1000000.0f;
@@ -159,7 +161,8 @@ public:
     if (input.position <= H.min_position + 0.015f ||
         input.position >= H.max_position - 0.015f)
       return Stop(POSITION_LIMIT, &input);
-    if (std::fabs(input.position - H.center) >= H.max_travel)
+    if (H.max_travel > 0 &&
+        std::fabs(input.position - H.center) >= H.max_travel)
       return Stop(TRAVEL_LIMIT, &input);
     if (std::fabs(input.omega_gyro) > 3.0f ||
         std::fabs(input.omega_motor) > 3.0f)
@@ -295,7 +298,7 @@ private:
     if (latched_mode_ == TestMode::FRICTION) {
       const auto P = sweep_param_;
       if (!interval_measurements_ ||
-          !sweep_.Reset(P, h.torque_limit, h.max_travel) ||
+          !sweep_.Reset(P, h.torque_limit) ||
           input.position - P.stroke <= h.min_position + .02f ||
           input.position + P.stroke >= h.max_position - .02f) {
         Stop(INVALID_INPUT);
@@ -308,9 +311,10 @@ private:
       h.hold_fast_s = P.speed2;
       h.hold_mid_s = P.speed3;
       h.hold_slow_s = P.speed4;
-      h.excite_s = P.timeout_s - 3;
+      h.excite_s = std::max(P.timeout_s - 3, 0.0f);
       h.return_s = 1;
-      h.log_period_s = .02f;
+      // Reserve room for the initial/final records without changing control dt.
+      h.log_period_s = std::max(.02f, P.timeout_s / (CAPACITY - 4));
       h.reserved[0] = P.stroke;
       h.reserved[1] = P.acceleration;
       h.reserved[2] = P.speed_kp;
@@ -349,8 +353,8 @@ private:
     if (!Finite(input) ||
         (latched_mode_ == TestMode::PRBS &&
          (h.amplitude <= 0.0f || h.amplitude > h.torque_limit)) ||
-        h.kp <= 0.0f || h.kd < 0.0f || h.torque_limit > 0.5f ||
-        h.max_travel <= 0.005f || h.max_travel > 0.2f || h.seed == 0 ||
+        h.kp <= 0.0f || h.kd < 0.0f || h.torque_limit <= 0.0f ||
+        h.seed == 0 ||
         h.seed > 65535 || h.min_position + 0.015f >= h.center ||
         h.max_position - 0.015f <= h.center) {
       Stop(INVALID_INPUT);

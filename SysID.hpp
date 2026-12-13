@@ -19,11 +19,14 @@ depends:
 // clang-format on
 
 #include "MotorIdentifier.hpp"
+#include "libxr_cb.hpp"
 #include "thread.hpp"
 
 // Instantiate motor, BMI088 and AHRS BEFORE this module in YAML.
-// The motor belongs exclusively to this instance. Owns Update/Control/Relax
-// on one 2 ms thread. Instantiation starts the thread; command_ stays zero.
+// Owns Update/Control/Relax during identification on one 2 ms thread.
+// With an optional control callback, borrows the motor from its controller
+// only while Busy(). Otherwise retains the standalone idle behavior.
+// Instantiation starts the thread; command_ stays zero.
 class SysID : public SysId::MotorIdentifier {
 public:
   // Route the unmodified motor driver through this bus in YAML.
@@ -40,7 +43,7 @@ public:
     float pitch_zero = 0.0f;
     float min_position = -1000000.0f;
     float max_position = 1000000.0f;
-    float max_travel = .06f;
+    float max_travel = 0.0f;
     float amplitude = .07f;
     float kp = 2.0f;
     float kd = .12f;
@@ -61,8 +64,11 @@ public:
   // Topics: Eigen::Matrix<float,3,1> in rad/s and EulerAngle<float> in rad.
   // Axis/sign apply AFTER mounting rotation. Fix base/big yaw and pitch near
   // calibrated zero: an arbitrary body-axis gyro component is not yaw rate.
-  SysID(Motor &motor, LibXR::CAN &can_bus, const Param &param)
-      : controlled_motor_(motor) {
+  // control(true) must wait until the normal controller stops accessing the
+  // motor; control(false) returns it after the final Relax. No Gimbal dependency.
+  SysID(Motor &motor, LibXR::CAN &can_bus, const Param &param,
+        const LibXR::Callback<bool> &control = {})
+      : controlled_motor_(motor), control_(control) {
     const bool MOTOR_BOUND =
         Bind(motor, can_bus, param.feedback_id, param.feedback_torque_sign);
     const bool IMU_BOUND =
@@ -78,7 +84,7 @@ public:
     if (!MOTOR_BOUND || !IMU_BOUND || !COMMAND_BOUND ||
         param.task_stack_depth < 1024) {
       Cancel(Status::BAD_INPUT);
-      controlled_motor_.Relax();
+      if (control_.Empty()) controlled_motor_.Relax();
       return;
     }
     min_position_ = param.min_position;
@@ -91,7 +97,7 @@ public:
     seed_ = param.seed;
     sweep_param_ = param.sweep;
     command_ = 0;
-    controlled_motor_.Relax();
+    if (control_.Empty()) controlled_motor_.Relax();
     ready_ = true;
     thread_.Create(this, ThreadFunc, "sysid", param.task_stack_depth,
                    LibXR::Thread::Priority::HIGH);
@@ -99,16 +105,40 @@ public:
 
   volatile bool ready_ = false;
 
+  // One thread iteration. Attached mode never reads/writes the motor while idle.
+  void Update() {
+    if (!ready_) return;
+    if (control_.Empty()) {
+      if (!Poll()) {
+        controlled_motor_.Update();
+        controlled_motor_.Relax();
+      }
+      return;
+    }
+    if (!Busy() && !owns_motor_) {
+      UpdateImu(LibXR::Timebase::GetMicroseconds());
+      return;
+    }
+    if (!owns_motor_) {
+      control_.Run(false, true);
+      owns_motor_ = true;
+    }
+    Poll();
+    if (!Busy()) {
+      control_.Run(false, false);
+      owns_motor_ = false;
+    }
+  }
+
 private:
   static void ThreadFunc(SysID *self) {
     for (;;) {
-      if (!self->Poll()) {
-        self->controlled_motor_.Update();
-        self->controlled_motor_.Relax();
-      }
+      self->Update();
       LibXR::Thread::Sleep(2);
     }
   }
   Motor &controlled_motor_;
+  LibXR::Callback<bool> control_;
+  bool owns_motor_ = false;
   LibXR::Thread thread_;
 };

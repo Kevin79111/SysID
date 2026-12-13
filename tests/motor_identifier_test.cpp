@@ -7,7 +7,7 @@ struct FakeMotor : Motor {
   LibXR::CAN &bus;
   LibXR::CAN *interrupt_can = nullptr;
   float output = 0;
-  unsigned relaxes = 0, enables = 0;
+  unsigned relaxes = 0, enables = 0, clears = 0;
   explicit FakeMotor(LibXR::CAN &c) : bus(c) {}
   LibXR::ErrorCode Update() override {
     if (interrupt_can) {
@@ -33,7 +33,11 @@ struct FakeMotor : Motor {
   }
   void Enable() override {
     ++enables;
-    fb.state = 1;
+    if (fb.state == 0) fb.state = 1;
+  }
+  void ClearError() override {
+    ++clears;
+    if (fb.state == 0xD) fb.state = 0;
   }
 };
 using Status = SysId::Experiment::Status;
@@ -61,6 +65,12 @@ int main() {
   assert(!id.Poll());
   id.command_ = 1;
   LibXR::Timebase::now += 1000000;
+  Imu();
+  // No CAN reply yet: enable and poll at zero torque rather than waiting forever.
+  id.Poll();
+  assert(motor.enables == 1 && motor.output == 0 && !id.Active());
+  assert(physical.tx_count > 0 && id.count_ == 0);
+  LibXR::Timebase::now += 2000;
   Imu();
   physical.Receive();
   id.Poll();
@@ -142,6 +152,30 @@ int main() {
   id.command_ = 1;
   id.Poll();
   assert(id.status_ == Status::INVALID_COMMAND && motor.output == 0);
+  motor.fb.state = 0xD;
+  const auto enables_before = motor.enables;
+  id.command_ = 1;
+  Imu();
+  physical.Receive();
+  LibXR::Timebase::now += 2000;
+  id.Poll();
+  assert(motor.clears == 1 && motor.enables == enables_before + 1);
+  assert(motor.output == 0 && !id.Active());
+  Imu();
+  physical.Receive();
+  LibXR::Timebase::now += 2000;
+  id.Poll();
+  assert(id.status_ == Status::RUNNING && id.Active());
+  id.command_ = 0;
+  id.Poll();
+  motor.fb.state = 0xB;
+  id.command_ = 1;
+  Imu();
+  physical.Receive();
+  LibXR::Timebase::now += 2000;
+  id.Poll();
+  assert(id.status_ == Status::MOTOR_FAULT && motor.output == 0);
+  assert(motor.clears == 1 && motor.enables == enables_before + 1);
   std::cout << "PASS: observed packed torque/queue failure, CAN interrupt "
                "race, stop/freeze, feedback/pitch exits.\n";
 }

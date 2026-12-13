@@ -19,5 +19,6 @@ public:
   virtual const Feedback &GetFeedback() = 0;
   virtual void Control(const MotorCmd &) = 0;
   virtual void Enable() = 0;
+  virtual void ClearError() {}
   virtual void Relax() = 0;
 };
