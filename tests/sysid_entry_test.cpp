@@ -32,6 +32,19 @@ int main() {
          entry.max_position_ == -1);
   assert(entry.amplitude_ == .08f && entry.kp_ == 3 && entry.seed_ == 123);
   assert(entry.sweep_param_.speed4 == .4f && entry.sweep_param_.speed_ki == 6);
+  SysId::Experiment::Input input{
+      .002f, -1.5f, 4.0f, -4.0f, 0, 0, 0, 30, true, true, true, true};
+  entry.enable_ = true;
+  entry.Step(input);
+  entry.Step(input);
+  assert(entry.status_ == SysId::Experiment::RUNNING);
+  entry.Cancel(SysId::Experiment::MANUAL_STOP);
+  entry.interval_measurements_ = true;
+  entry.test_mode_ = SysId::Experiment::TestMode::FRICTION;
+  entry.enable_ = true;
+  entry.Step(input);
+  entry.Step(input);
+  assert(entry.status_ == SysId::Experiment::RUNNING);
   p.feedback_id = 0x800;
   SysID invalid(motor, can, p);
   assert(!invalid.ready_ && LibXR::Thread::created == 1);

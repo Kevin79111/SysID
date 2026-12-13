@@ -22,7 +22,7 @@ public:
     BAD_INPUT = 3,
     MOTOR_OFFLINE = 4,
     FEEDBACK_LOST = 4,
-    OVERSPEED = 5,
+    OVERSPEED = 5,  // Retained for captures from older firmware.
     POSITION_LIMIT = 6,
     POSITION_JUMP = 6,
     BUFFER_FULL = 7,
@@ -164,9 +164,6 @@ public:
     if (H.max_travel > 0 &&
         std::fabs(input.position - H.center) >= H.max_travel)
       return Stop(TRAVEL_LIMIT, &input);
-    if (std::fabs(input.omega_gyro) > 3.0f ||
-        std::fabs(input.omega_motor) > 3.0f)
-      return Stop(OVERSPEED, &input);
     if (std::fabs(input.pitch - initial_pitch_) > 0.05f)
       return Stop(PITCH_MOVED, &input);
     if (interval_ >= H.log_period_s && !Record(input))
