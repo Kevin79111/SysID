@@ -9,7 +9,7 @@ depends:
   ref: same-or-dev
 - id: QDU-Robomaster/RMMotor
   ref: same-or-dev
-- id: QDU-Robomaster/DMMotor
+- id: Kevin79111/DMMotor
   ref: same-or-dev
 - id: xrobot-org/BMI088
   ref: same-or-dev

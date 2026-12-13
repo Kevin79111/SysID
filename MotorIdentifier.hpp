@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CanCommandObserver.hpp"
-#include "DMMotor.hpp"
 #include "Experiment.hpp"
 #include "ImuFeedback.hpp"
 #include "Motor.hpp"
