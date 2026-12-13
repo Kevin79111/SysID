@@ -8,17 +8,17 @@ namespace SysId {
 class FrictionSweep {
 public:
   struct Param {
-    float stroke = .04f;
+    float stroke = .12f;
     float speed1 = .10f;
     float speed2 = .20f;
     float speed3 = .30f;
     float speed4 = .40f;
-    float acceleration = 8.0f;
+    float acceleration = 12.0f;
     float speed_kp = .25f;
     float speed_ki = 6.0f;
     uint32_t repeats = 3;
     float dwell_s = .15f;
-    float timeout_s = 30.0f;
+    float timeout_s = 90.0f;
     float speed_filter_hz = 20.0f;
   };
   // Optional third argument is accepted for source compatibility, not a limit.

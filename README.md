@@ -130,8 +130,8 @@ IMU 使用带硬件时间戳的 32 条队列，消费每次发布；PD 使用当
 库仑项与速度相关的粘性项具有不同形式，参考 [MathWorks 旋转摩擦模型](https://www.mathworks.com/help/simscape/ref/rotationalfriction.html)。
 
 **烧录支持本模式的固件后，只需在运行中的 Ozone 把 g_sysid.command_ 改成 2。**
-默认先稳定 2 秒，再移到启动位置负方向 0.04 rad，按 0.10、0.20、0.30、0.40 rad/s
-四档分别做三次往返，最后回到启动位置并退出；通常约 25～28 秒，30 秒超时退出（19）。
+默认先稳定 2 秒，再移到启动位置负方向 0.12 rad，按 0.10、0.20、0.30、0.40 rad/s
+四档分别做三次往返，最后回到启动位置并退出。90 秒后仍未完成则报超时（19）。
 总命令按 torque_limit_ 限幅（默认 ±0.20 N·m）；相对行程由用户选择是否启用，默认关闭。
 多速度模式的往返目标行程仍由 stroke 配置，绝对位置边界和在线检查继续生效。
 需要启动位置两侧各有 stroke+0.02 rad 的绝对边界余量；小 yaw 示例可从约 −1.68 rad 开始。
@@ -141,13 +141,13 @@ IMU 使用带硬件时间戳的 32 条队列，消费每次发布；PD 使用当
 
 | 参数 | 默认 | 意义 |
 | --- | ---: | --- |
-| stroke | 0.04 rad | 相对启动位置的单侧目标行程 |
+| stroke | 0.12 rad | 相对启动位置的单侧目标行程 |
 | speed1 / speed2 / speed3 / speed4 | 0.10 / 0.20 / 0.30 / 0.40 rad/s | 严格递增的四档速度 |
-| acceleration | 8 rad/s² | 速度参考斜率上限 |
+| acceleration | 12 rad/s² | 速度参考斜率上限 |
 | speed_kp / speed_ki | 0.25 / 6 | 速度 PI；不依赖已知 J、b、fc |
 | repeats | 3 | 每档完整往返次数，允许 2～5 |
 | dwell_s | 0.15 s | 每次到端点后的停留 |
-| timeout_s | 30 s | 包括稳定和回程的总超时；可自行设置任意有限正数，没有固定时长上限 |
+| timeout_s | 90 s | 包括稳定和回程的总超时；可自行设置任意有限正数，没有固定时长上限 |
 | speed_filter_hz | 20 Hz | 速度 PI 反馈的一阶低通截止频率，允许大于 0 且不超过 50 Hz |
 
 观测 omega_ref_（速度参考）、omega_control_（速度 PI 使用的滤波速度）、omega_imu_（原控制区间 IMU 均值）、sweep_leg_、tau_cmd_。
@@ -158,7 +158,7 @@ stage_ 为 0 稳定、5 移到起点、6 端点停留、7 回中、10～13 四�
 
 导出与原来相同：&g_sysid.capture_，十六进制 Size **12080**。
 分析命令仍为 `python identify.py capture.bin --fit`，自动按头部模式选择分析方法。
-新模式通常每 20 ms 记录一次；设置更长的 timeout_s 时，自动加大记录间隔以适配固定缓冲区，不增加大数组。控制周期仍为 2 ms；例如设置 45 秒时，实际记录间隔约 30 ms。导出大小仍为 73856 字节（0x12080）。
+记录间隔随 timeout_s 增大，最短 20 ms。默认 90 秒超时对应约 59 ms 的记录间隔，控制周期为 2 ms。导出大小为 73856 字节（0x12080）。
 头部 reserved_flags 的 bit0 标识本模式，bits8～15 保存往返次数，bits16～31 保存控制低通频率×1000（旧版本为 0）；原 amplitude/hold 三项
 在本模式保存四档速度，reserved[0..3] 保存 stroke、acceleration、speed_kp、speed_ki。
 样本 excitation_mean/pd_mean 在本模式分别保存速度参考/速度 PI 力矩区间均值。

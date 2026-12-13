@@ -34,7 +34,7 @@ for source in ('command', 'feedback'):
     assert len(f['cycle_bootstrap_95pct']['b_nm_s_rad']) == 2
     assert f['paired_cross_check']['b_nm_s_rad'] > .06
     assert f['b_positive_supported'], f
-# A larger physical traverse must expand the usable position window, while
+# A custom physical traverse must set its own usable position window, while
 # preserving recovery against an independently simulated plant and both legs.
 wide_rows, wide_meta = decode((Path(sys.argv[1]) / 'friction_wide.bin').read_bytes())
 wide = fit_friction(wide_rows, wide_meta)

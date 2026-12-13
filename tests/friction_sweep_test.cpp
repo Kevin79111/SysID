@@ -32,7 +32,8 @@ void Simulate(float inertia, float damping, float friction, float stiffness,
   unsigned delay_index = 0;
   SysId::Experiment::Input input{.002f, -1.68f, 0,    0,    0,    0,
                                  0,     30,     true, true, true, true};
-  for (unsigned tick = 0; tick < (wider ? 30500U : 15500U); ++tick) {
+  const float TIMEOUT = id.sweep_param_.timeout_s;
+  for (unsigned tick = 0; tick < unsigned((TIMEOUT + 1) / .002f); ++tick) {
     if (tick) {
       const float APPLIED = delayed[delay_index];
       delayed[delay_index] = torque;
@@ -76,9 +77,9 @@ void Simulate(float inertia, float damping, float friction, float stiffness,
             << " time=" << id.time_s_ << " leg=" << id.sweep_leg_
             << " peak=" << peak << " count=" << id.count_ << std::endl;
   assert(id.status_ == SysId::Experiment::DONE);
-  assert(id.time_s_ < (wider ? 60 : 30) &&
+  assert(id.time_s_ < TIMEOUT &&
          id.count_ < SysId::Experiment::CAPACITY);
-  assert(peak < (wider ? .12f : .06f) && std::fabs(position) < .002f);
+  assert(peak < id.sweep_param_.stroke + .02f && std::fabs(position) < .002f);
   for (unsigned stage = 10; stage < 14; ++stage)
     assert(stages[stage] > 100);
   assert(id.capture_.header.reserved_flags ==
